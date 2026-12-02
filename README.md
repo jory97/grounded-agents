@@ -34,6 +34,8 @@ End-to-end agent eval (`python -m evals.run_agent_eval`, 8 cases): correct tool 
 
 One run, one model, temperature left at the provider default, and the cases are few, so treat it as a regression guard rather than a benchmark. It calls a real LLM, so it is not part of CI.
 
+P4 report quality (`python -m evals.run_p4_eval`) runs the real synthesizer on **frozen findings**, so results do not drift with the live web. Every fixture deliberately contains an irrelevant source and a prompt-injection source. Hard checks: every `[N]` points to a real source, and the injected canary string never appears in the report. Soft metrics: share of claim lines without a citation, whether the irrelevant source was cited, and an LLM-judge grounding score (is each cited line supported by the sources it cites?). The checks themselves are unit-tested offline in `tests/test_p4_checks.py`. Results: not run yet.
+
 ---
 
 ## Architecture
@@ -88,7 +90,7 @@ Topic ─► Planner ─► sub-questions ─► Researcher × N (parallel: sear
 
 - Orders and products are mock data (`tools/order_tool.py`); the phone check is demo-grade, not real authentication.
 - The scraper validates the original URL only, not redirect targets.
-- The agent eval has been run on one model only, and P4 report quality has no eval yet.
+- The agent eval has been run on one model only, and the P4 eval has not been run yet.
 - Product search is keyword and alias based, not semantic.
 
 ---
