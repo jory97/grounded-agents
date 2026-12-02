@@ -3,7 +3,7 @@ import os
 
 from llm_provider import generate_text, resolve_model
 
-_MODEL = os.getenv("DEFAULT_MODEL") or "claude-haiku-4-5-20251001"
+_MODEL = os.getenv("CRITIC_MODEL") or os.getenv("SUMMARIZE_MODEL") or "claude-haiku-4-5-20251001"
 
 
 def critique_report(

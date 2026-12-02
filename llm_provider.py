@@ -1,5 +1,6 @@
 import json
 import os
+import time
 from typing import Any, Optional
 
 
@@ -10,6 +11,15 @@ def extract_tool_calls(provider: Optional[str], response: Any) -> list[dict[str,
     The `id` field may be None for providers that don't assign call IDs (e.g. Gemini).
     """
     provider_name = (provider or "").strip().lower()
+
+    if provider_name == "gemini" and getattr(response, "candidates", None):
+        # Native google-generativeai response shape (no call ids)
+        return [
+            {"id": None, "name": fc.name, "arguments": dict(fc.args or {})}
+            for cand in response.candidates
+            for part in getattr(getattr(cand, "content", None), "parts", []) or []
+            if (fc := getattr(part, "function_call", None))
+        ]
 
     if provider_name in ("openai", "new-api", "gemini"):
         tool_calls: list[dict[str, Any]] = []
@@ -88,6 +98,21 @@ def get_api_key(provider: Optional[str] = None) -> Optional[str]:
     return os.getenv("ANTHROPIC_API_KEY")
 
 
+def _retry(fn, attempts: int = 4):
+    """Call fn(), retrying transient errors (429/5xx/timeouts) with exponential backoff."""
+    for i in range(attempts):
+        try:
+            return fn()
+        except Exception as exc:
+            status = getattr(exc, "status_code", None)
+            transient = status in (408, 429, 500, 502, 503, 529) or type(exc).__name__ in (
+                "APIConnectionError", "APITimeoutError", "RateLimitError", "InternalServerError",
+            )
+            if not transient or i == attempts - 1:
+                raise
+            time.sleep(2 ** i)
+
+
 def generate_text(
     prompt: str = "",
     *,
@@ -116,16 +141,17 @@ def generate_text(
 
         client = anthropic.Anthropic(api_key=get_api_key(provider_name))
         payload_messages = messages or [{"role": "user", "content": prompt}]
-        response = client.messages.create(
+        kwargs: dict[str, Any] = {}
+        if system:
+            kwargs["system"] = system
+        response = _retry(lambda: client.messages.create(
             model=selected_model,
             max_tokens=max_tokens,
-            system=system,
+            temperature=temperature,
             messages=payload_messages,
-        )
-        if getattr(response, "content", None):
-            first_block = response.content[0]
-            return getattr(first_block, "text", str(first_block))
-        return ""
+            **kwargs,
+        ))
+        return "".join(getattr(b, "text", "") for b in response.content or [])
 
     # ── OpenAI ───────────────────────────────────────────────────────────────
     if provider_name == "openai":
@@ -139,12 +165,12 @@ def generate_text(
         if system:
             payload.append({"role": "system", "content": system})
         payload.extend(messages or [{"role": "user", "content": prompt}])
-        response = client.chat.completions.create(
+        response = _retry(lambda: client.chat.completions.create(
             model=selected_model,
             messages=payload,
             max_tokens=max_tokens,
             temperature=temperature,
-        )
+        ))
         return response.choices[0].message.content or ""
 
     # ── new-api (self-hosted OpenAI-compatible gateway) ──────────────────────
@@ -162,12 +188,12 @@ def generate_text(
         if system:
             payload.append({"role": "system", "content": system})
         payload.extend(messages or [{"role": "user", "content": prompt}])
-        response = client.chat.completions.create(
+        response = _retry(lambda: client.chat.completions.create(
             model=selected_model,
             messages=payload,
             max_tokens=max_tokens,
             temperature=temperature,
-        )
+        ))
         return response.choices[0].message.content or ""
 
     # ── Gemini ───────────────────────────────────────────────────────────────
@@ -182,19 +208,19 @@ def generate_text(
             raise RuntimeError("Missing GEMINI_API_KEY or GOOGLE_API_KEY")
 
         genai.configure(api_key=api_key)
-        model_client = genai.GenerativeModel(model_name=selected_model)
+        model_client = genai.GenerativeModel(model_name=selected_model, system_instruction=system)
 
-        parts: list[str] = []
-        if system:
-            parts.append(system)
-        if messages:
-            for m in messages:
-                content = m.get("content", "")
-                parts.append(content if isinstance(content, str) else str(content))
-        elif prompt:
-            parts.append(prompt)
-
-        response = model_client.generate_content("\n\n".join(parts))
+        contents = [
+            {
+                "role": "model" if m.get("role") == "assistant" else "user",
+                "parts": [m["content"] if isinstance(m.get("content"), str) else str(m.get("content", ""))],
+            }
+            for m in (messages or [{"role": "user", "content": prompt}])
+        ]
+        response = _retry(lambda: model_client.generate_content(
+            contents,
+            generation_config={"max_output_tokens": max_tokens, "temperature": temperature},
+        ))
         return getattr(response, "text", str(response))
 
     raise ValueError(f"Unsupported provider: {provider_name}")

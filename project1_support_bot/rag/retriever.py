@@ -1,4 +1,3 @@
-from functools import lru_cache
 from pathlib import Path
 from rank_bm25 import BM25Okapi
 from sentence_transformers import SentenceTransformer
@@ -52,10 +51,19 @@ class HybridRetriever:
 
         tokenized = [_tokenize(doc) for doc in self._all_docs]
         self._bm25 = BM25Okapi(tokenized)
+        self._id_to_item = {
+            i: {"text": d, "source": m["source"]}
+            for i, d, m in zip(self._all_ids, self._all_docs, self._all_meta)
+        }
+        self._cache: dict[tuple[str, int], tuple[dict, ...]] = {}
 
-    @lru_cache(maxsize=256)
     def retrieve(self, query: str, top_k: int = 5) -> tuple[dict, ...]:
-        """Cached retrieval — repeated identical queries within a session are free."""
+        """Per-instance cached retrieval (cache dies with the retriever, so a rebuilt index is never stale)."""
+        key = (query, top_k)
+        if key in self._cache:
+            return self._cache[key]
+        if len(self._cache) >= 256:
+            self._cache.pop(next(iter(self._cache)))
         n = min(10, len(self._all_ids))
 
         # Semantic search
@@ -77,12 +85,9 @@ class HybridRetriever:
         # RRF fusion → top_k
         fused = _rrf([sem_ids, bm25_ids])[:top_k]
 
-        id_to_item = {
-            self._all_ids[i]: {"text": self._all_docs[i], "source": self._all_meta[i]["source"]}
-            for i in range(len(self._all_ids))
-        }
-        # Return as tuple of dicts so it's hashable for lru_cache
-        return tuple(id_to_item[id_] for id_ in fused if id_ in id_to_item)
+        result = tuple(self._id_to_item[i] for i in fused if i in self._id_to_item)
+        self._cache[key] = result
+        return result
 
     def retrieve_list(self, query: str, top_k: int = 5) -> list[dict]:
         """Convenience wrapper returning a plain list."""

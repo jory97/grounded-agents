@@ -29,6 +29,13 @@ from project1_support_bot.agent.memory import ConversationMemory
 
 MODEL = os.getenv("DEFAULT_MODEL") or "claude-sonnet-4-6"
 MAX_TOKENS = 1024
+MAX_TOOL_ROUNDS = 6  # hard cap on model<->tool iterations per user turn
+_LIMIT_MSG = "（工具呼叫次數過多，已中止。請改述問題或轉接真人客服。）"
+
+
+def _tool_note(name: str, result: str) -> str:
+    # Stored in memory so later turns can see what tools returned (tool messages are not persisted).
+    return f"\n[tool {name} result: {result[:500]}]\n"
 
 _BASE_SYSTEM = """\
 You are a helpful customer service agent for TechMart Taiwan (台灣科技商城), an online electronics retailer.
@@ -239,7 +246,7 @@ class SupportAgent:
         model = resolve_model(self._model, provider=self._provider)
         oai_msgs: list[dict] = [{"role": "system", "content": system}] + list(messages)
 
-        while True:
+        for _ in range(MAX_TOOL_ROUNDS + 1):
             response = client.chat.completions.create(
                 model=model,
                 messages=oai_msgs,
@@ -277,6 +284,7 @@ class SupportAgent:
 
                 # Append tool results
                 for tc in msg.tool_calls:
+                    text_out.append(_tool_note(tc.function.name, results[tc.id]))
                     oai_msgs.append({
                         "role": "tool",
                         "tool_call_id": tc.id,
@@ -288,7 +296,9 @@ class SupportAgent:
                 text = msg.content or ""
                 text_out.append(text)
                 yield text
-                break
+                return
+        text_out.append(_LIMIT_MSG)
+        yield _LIMIT_MSG
 
     # ------------------------------------------------------------------
     # Anthropic streaming + tool_use loop
@@ -308,7 +318,7 @@ class SupportAgent:
 
         client = anthropic.Anthropic()
 
-        while True:
+        for _ in range(MAX_TOOL_ROUNDS + 1):
             turn_text: list[str] = []
 
             with client.messages.stream(
@@ -361,6 +371,8 @@ class SupportAgent:
                         for future in as_completed(future_to_id):
                             results_by_id[future_to_id[future]] = future.result()
 
+                for b in tool_blocks:
+                    text_out.append(_tool_note(b.name, results_by_id[b.id]))
                 messages.append({
                     "role": "user",
                     "content": [
@@ -370,7 +382,9 @@ class SupportAgent:
                 })
 
             else:
-                break
+                return
+        text_out.append(_LIMIT_MSG)
+        yield _LIMIT_MSG
 
     # ------------------------------------------------------------------
     # Public streaming interface
