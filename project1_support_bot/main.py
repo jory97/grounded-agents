@@ -2,16 +2,11 @@
 TechMart Customer Support Bot — Streamlit UI
 
 Run:
-    cd "e:\\面試\\Mai Agent"
+    pip install -e .
     streamlit run project1_support_bot/main.py
 """
 
 import os
-import sys
-from pathlib import Path
-
-# Make root importable regardless of CWD
-sys.path.insert(0, str(Path(__file__).parent.parent))
 
 import streamlit as st
 from project1_support_bot.agent.support_agent import SupportAgent

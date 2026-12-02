@@ -2,3 +2,4 @@ __pycache__/
 *.pyc
 .env
 project1_support_bot/chroma_db/
+*.egg-info/

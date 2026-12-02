@@ -11,18 +11,15 @@ Provider routing:
 
 import json
 import os
-import sys
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
+from concurrent.futures import ThreadPoolExecutor
 from typing import Generator
 
 from dotenv import load_dotenv
 
-from llm_provider import generate_text, resolve_model, infer_provider
+from llm_provider import generate_text, get_openai_client, infer_provider, resolve_model
 
 load_dotenv()
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 from project1_support_bot.rag.retriever import HybridRetriever
 from project1_support_bot.tools.order_tool import lookup_order, search_products
 from project1_support_bot.agent.memory import ConversationMemory
@@ -136,26 +133,6 @@ TOOLS_OPENAI = [
 ]
 
 
-def _openai_client(provider: str):
-    """Return a configured OpenAI SDK client for the given provider."""
-    from openai import OpenAI
-
-    if provider == "new-api":
-        return OpenAI(
-            api_key=os.getenv("NEW_API_KEY", "sk-placeholder"),
-            base_url=os.getenv("NEW_API_BASE_URL", "http://localhost:3000/v1"),
-        )
-    if provider == "gemini":
-        # Gemini exposes an OpenAI-compatible endpoint — no extra dependency needed
-        api_key = os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY", "")
-        return OpenAI(
-            api_key=api_key,
-            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
-        )
-    # openai (default)
-    return OpenAI(api_key=os.getenv("OPENAI_API_KEY", ""))
-
-
 class SupportAgent:
     def __init__(self, model: str | None = None, provider: str | None = None) -> None:
         self._model = model or MODEL
@@ -199,32 +176,28 @@ class SupportAgent:
 
         return f"Unknown tool: {name}"
 
-    def _run_tools_parallel(self, tool_calls: list) -> dict[str, str]:
-        """Execute a list of tool calls in parallel. Returns {call_id: result}."""
-        if len(tool_calls) == 1:
-            tc = tool_calls[0]
-            args = tc["arguments"] if isinstance(tc, dict) else json.loads(tc.function.arguments)
-            tc_id = tc["id"] if isinstance(tc, dict) else tc.id
-            return {tc_id: self._run_tool(tc["name"] if isinstance(tc, dict) else tc.function.name, args)}
+    def _run_tools_parallel(self, calls: list[dict]) -> dict[str, str]:
+        """Run [{id, name, arguments}] calls (in parallel if several). Returns {id: result}."""
+        def run(c: dict) -> str:
+            try:
+                return self._run_tool(c["name"], c["arguments"])
+            except Exception as exc:  # bad/missing args or tool failure: let the model see it and recover
+                return f"Tool error ({type(exc).__name__}): {exc}"
 
-        results: dict[str, str] = {}
-        with ThreadPoolExecutor(max_workers=len(tool_calls)) as pool:
-            if isinstance(tool_calls[0], dict):
-                future_to_id = {
-                    pool.submit(self._run_tool, tc["name"], tc["arguments"]): tc["id"]
-                    for tc in tool_calls
-                }
-            else:
-                future_to_id = {
-                    pool.submit(self._run_tool, tc.function.name, json.loads(tc.function.arguments)): tc.id
-                    for tc in tool_calls
-                }
-            for future in as_completed(future_to_id):
-                results[future_to_id[future]] = future.result()
+        if len(calls) == 1:
+            return {calls[0]["id"]: run(calls[0])}
+        with ThreadPoolExecutor(max_workers=len(calls)) as pool:
+            return dict(zip((c["id"] for c in calls), pool.map(run, calls)))
+
+    def _exec_and_note(self, calls: list[dict], text_out: list[str]) -> dict[str, str]:
+        """Run tools, record results in memory text, return {id: result}."""
+        results = self._run_tools_parallel(calls)
+        for c in calls:
+            text_out.append(_tool_note(c["name"], results[c["id"]]))
         return results
 
     # ------------------------------------------------------------------
-    # OpenAI / Gemini / new-api tool-calling loop
+    # OpenAI / Gemini / new-api streaming tool-calling loop
     # ------------------------------------------------------------------
 
     def _oai_tool_loop(
@@ -233,70 +206,63 @@ class SupportAgent:
         messages: list[dict],
         text_out: list[str],
     ) -> Generator[str, None, None]:
-        """
-        Tool-calling loop for OpenAI-compatible providers (openai, new-api, gemini).
-        Yields tool-notification strings and the final text response.
-        Appends only the final text to text_out for memory persistence.
-        """
-        try:
-            client = _openai_client(self._provider or "openai")
-        except ImportError as exc:
-            raise RuntimeError("pip install openai") from exc
-
+        """Streaming tool loop for OpenAI-compatible providers (openai, new-api, gemini)."""
+        client = get_openai_client(self._provider or "openai")
         model = resolve_model(self._model, provider=self._provider)
         oai_msgs: list[dict] = [{"role": "system", "content": system}] + list(messages)
 
         for _ in range(MAX_TOOL_ROUNDS + 1):
-            response = client.chat.completions.create(
+            stream = client.chat.completions.create(
                 model=model,
                 messages=oai_msgs,
                 tools=TOOLS_OPENAI,
                 tool_choice="auto",
                 max_tokens=MAX_TOKENS,
+                stream=True,
             )
-            choice = response.choices[0]
-            msg = choice.message
+            content: list[str] = []
+            partial: dict[int, dict] = {}  # tool-call deltas arrive in pieces, keyed by index
+            for chunk in stream:
+                if not chunk.choices:
+                    continue
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    content.append(delta.content)
+                    text_out.append(delta.content)
+                    yield delta.content
+                for tc in delta.tool_calls or []:
+                    d = partial.setdefault(tc.index, {"id": "", "name": "", "args": ""})
+                    d["id"] = tc.id or d["id"]
+                    if tc.function:
+                        d["name"] += tc.function.name or ""
+                        d["args"] += tc.function.arguments or ""
 
-            if choice.finish_reason == "tool_calls" and msg.tool_calls:
-                # Notify user about all tools being invoked
-                for tc in msg.tool_calls:
-                    yield f"\n\n> *使用工具：`{tc.function.name}`*\n\n"
-
-                # Persist assistant turn with tool_calls
-                oai_msgs.append({
-                    "role": "assistant",
-                    "content": msg.content or "",
-                    "tool_calls": [
-                        {
-                            "id": tc.id,
-                            "type": "function",
-                            "function": {
-                                "name": tc.function.name,
-                                "arguments": tc.function.arguments,
-                            },
-                        }
-                        for tc in msg.tool_calls
-                    ],
-                })
-
-                # Execute tools in parallel
-                results = self._run_tools_parallel(list(msg.tool_calls))
-
-                # Append tool results
-                for tc in msg.tool_calls:
-                    text_out.append(_tool_note(tc.function.name, results[tc.id]))
-                    oai_msgs.append({
-                        "role": "tool",
-                        "tool_call_id": tc.id,
-                        "content": results[tc.id],
-                    })
-
-            else:
-                # Final text response
-                text = msg.content or ""
-                text_out.append(text)
-                yield text
+            if not partial:
                 return
+
+            raw = [partial[i] for i in sorted(partial)]
+            for i, d in enumerate(raw):
+                d["id"] = d["id"] or f"call_{i}"  # some gateways omit ids
+            oai_msgs.append({
+                "role": "assistant",
+                "content": "".join(content),
+                "tool_calls": [
+                    {"id": d["id"], "type": "function", "function": {"name": d["name"], "arguments": d["args"]}}
+                    for d in raw
+                ],
+            })
+            calls = []
+            for d in raw:
+                yield f"\n\n> *使用工具：`{d['name']}`*\n\n"
+                try:
+                    args = json.loads(d["args"] or "{}")
+                except json.JSONDecodeError:
+                    args = {}
+                calls.append({"id": d["id"], "name": d["name"], "arguments": args})
+            results = self._exec_and_note(calls, text_out)
+            for c in calls:
+                oai_msgs.append({"role": "tool", "tool_call_id": c["id"], "content": results[c["id"]]})
+
         text_out.append(_LIMIT_MSG)
         yield _LIMIT_MSG
 
@@ -319,8 +285,6 @@ class SupportAgent:
         client = anthropic.Anthropic()
 
         for _ in range(MAX_TOOL_ROUNDS + 1):
-            turn_text: list[str] = []
-
             with client.messages.stream(
                 model=resolve_model(self._model, provider="anthropic"),
                 max_tokens=MAX_TOKENS,
@@ -329,60 +293,30 @@ class SupportAgent:
                 messages=messages,
             ) as stream:
                 for token in stream.text_stream:
-                    turn_text.append(token)
+                    text_out.append(token)
                     yield token
-
                 message = stream.get_final_message()
 
-            text_out.extend(turn_text)
-
-            if message.stop_reason == "tool_use":
-                # Serialize content blocks for the messages list
-                assistant_content = []
-                for block in message.content:
-                    if block.type == "text":
-                        assistant_content.append({"type": "text", "text": block.text})
-                    elif block.type == "tool_use":
-                        assistant_content.append(
-                            {
-                                "type": "tool_use",
-                                "id": block.id,
-                                "name": block.name,
-                                "input": dict(block.input),
-                            }
-                        )
-                messages.append({"role": "assistant", "content": assistant_content})
-
-                # Notify + execute in parallel
-                tool_blocks = [b for b in message.content if b.type == "tool_use"]
-                for block in tool_blocks:
-                    yield f"\n\n> *使用工具：`{block.name}`*\n\n"
-
-                results_by_id: dict[str, str] = {}
-                if len(tool_blocks) == 1:
-                    b = tool_blocks[0]
-                    results_by_id[b.id] = self._run_tool(b.name, dict(b.input))
-                else:
-                    with ThreadPoolExecutor(max_workers=len(tool_blocks)) as pool:
-                        future_to_id = {
-                            pool.submit(self._run_tool, b.name, dict(b.input)): b.id
-                            for b in tool_blocks
-                        }
-                        for future in as_completed(future_to_id):
-                            results_by_id[future_to_id[future]] = future.result()
-
-                for b in tool_blocks:
-                    text_out.append(_tool_note(b.name, results_by_id[b.id]))
-                messages.append({
-                    "role": "user",
-                    "content": [
-                        {"type": "tool_result", "tool_use_id": b.id, "content": results_by_id[b.id]}
-                        for b in tool_blocks
-                    ],
-                })
-
-            else:
+            if message.stop_reason != "tool_use":
                 return
+
+            # The SDK blocks are serialisable as-is
+            messages.append({"role": "assistant", "content": [b.model_dump(exclude_none=True) for b in message.content]})
+            calls = [
+                {"id": b.id, "name": b.name, "arguments": dict(b.input)}
+                for b in message.content if b.type == "tool_use"
+            ]
+            for c in calls:
+                yield f"\n\n> *使用工具：`{c['name']}`*\n\n"
+            results = self._exec_and_note(calls, text_out)
+            messages.append({
+                "role": "user",
+                "content": [
+                    {"type": "tool_result", "tool_use_id": c["id"], "content": results[c["id"]]}
+                    for c in calls
+                ],
+            })
+
         text_out.append(_LIMIT_MSG)
         yield _LIMIT_MSG
 

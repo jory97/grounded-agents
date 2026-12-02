@@ -12,12 +12,9 @@ Optimizations vs. original:
   - Global URL deduplication across all rounds — no source scraped twice
 """
 
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 from typing import Callable
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from project4_deep_research.agent.planner import decompose_query
 from project4_deep_research.agent.researcher import research_question

@@ -104,7 +104,7 @@ git clone <repo-url>
 cd mai-agent
 
 # 2. Install dependencies
-pip install -r requirements.txt
+pip install -e .
 
 # 3. Configure environment
 cp .env.example .env
@@ -130,7 +130,7 @@ Opens at `http://localhost:8501`. Use the sidebar to switch LLM provider and mod
 ### Project 4 — Deep Research Agent
 
 ```bash
-python project4_deep_research/main.py
+python -m project4_deep_research.main
 ```
 
 Enter a research topic at the prompt. The agent prints live progress and writes a Markdown report.

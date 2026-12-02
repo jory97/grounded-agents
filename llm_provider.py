@@ -98,6 +98,26 @@ def get_api_key(provider: Optional[str] = None) -> Optional[str]:
     return os.getenv("ANTHROPIC_API_KEY")
 
 
+def get_openai_client(provider: str):
+    """OpenAI SDK client for openai / new-api / gemini (via Gemini's OpenAI-compatible endpoint)."""
+    try:
+        from openai import OpenAI
+    except ImportError as exc:
+        raise RuntimeError("pip install openai") from exc
+
+    if provider == "new-api":
+        return OpenAI(
+            api_key=get_api_key("new-api"),
+            base_url=os.getenv("NEW_API_BASE_URL", "http://localhost:3000/v1"),
+        )
+    if provider == "gemini":
+        return OpenAI(
+            api_key=get_api_key("gemini") or "",
+            base_url="https://generativelanguage.googleapis.com/v1beta/openai/",
+        )
+    return OpenAI(api_key=get_api_key("openai") or "")
+
+
 def _retry(fn, attempts: int = 4):
     """Call fn(), retrying transient errors (429/5xx/timeouts) with exponential backoff."""
     for i in range(attempts):
@@ -153,38 +173,10 @@ def generate_text(
         ))
         return "".join(getattr(b, "text", "") for b in response.content or [])
 
-    # ── OpenAI ───────────────────────────────────────────────────────────────
-    if provider_name == "openai":
-        try:
-            from openai import OpenAI
-        except ImportError as exc:
-            raise RuntimeError("pip install openai") from exc
-
-        client = OpenAI(api_key=get_api_key(provider_name))
+    # ── OpenAI / new-api (OpenAI-compatible) ─────────────────────────────────
+    if provider_name in ("openai", "new-api"):
+        client = get_openai_client(provider_name)
         payload: list[dict[str, Any]] = []
-        if system:
-            payload.append({"role": "system", "content": system})
-        payload.extend(messages or [{"role": "user", "content": prompt}])
-        response = _retry(lambda: client.chat.completions.create(
-            model=selected_model,
-            messages=payload,
-            max_tokens=max_tokens,
-            temperature=temperature,
-        ))
-        return response.choices[0].message.content or ""
-
-    # ── new-api (self-hosted OpenAI-compatible gateway) ──────────────────────
-    if provider_name == "new-api":
-        try:
-            from openai import OpenAI
-        except ImportError as exc:
-            raise RuntimeError("pip install openai") from exc
-
-        client = OpenAI(
-            api_key=get_api_key(provider_name),
-            base_url=os.getenv("NEW_API_BASE_URL", "http://localhost:3000/v1"),
-        )
-        payload = []
         if system:
             payload.append({"role": "system", "content": system})
         payload.extend(messages or [{"role": "user", "content": prompt}])

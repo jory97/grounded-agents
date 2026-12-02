@@ -2,14 +2,13 @@
 Deep Research Agent — CLI entry point
 
 Run:
-    cd "e:\\面試\\Mai Agent"
-    python project4_deep_research/main.py
+    pip install -e .
+    python -m project4_deep_research.main
 """
 
-import sys
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent))
+
+import sys
 
 from dotenv import load_dotenv
 from rich.console import Console

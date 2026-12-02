@@ -1,9 +1,6 @@
 import os
-import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from llm_provider import generate_text, resolve_model
 from project4_deep_research.tools.search_tool import web_search
