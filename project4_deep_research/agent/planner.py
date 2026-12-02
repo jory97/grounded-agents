@@ -1,10 +1,10 @@
 import json
 import os
 
-from llm_provider import generate_text, resolve_model
+from llm_provider import fast_model, generate_text, resolve_model
 
 # Query decomposition is a simple structured task — haiku is sufficient and ~10x cheaper
-_MODEL = os.getenv("PLANNER_MODEL") or "claude-haiku-4-5-20251001"
+_MODEL = os.getenv("PLANNER_MODEL") or fast_model()
 
 
 def decompose_query(topic: str) -> list[str]:

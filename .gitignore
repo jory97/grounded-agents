@@ -3,3 +3,4 @@ __pycache__/
 .env
 project1_support_bot/chroma_db/
 *.egg-info/
+reports/

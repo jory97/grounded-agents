@@ -2,7 +2,7 @@ import os
 
 from llm_provider import generate_text, resolve_model
 
-_MODEL = os.getenv("DEFAULT_MODEL") or "claude-sonnet-4-6"
+_MODEL = os.getenv("DEFAULT_MODEL") or None  # None: provider default
 
 
 def synthesize_report(topic: str, findings: list[dict]) -> tuple[str, list[dict]]:

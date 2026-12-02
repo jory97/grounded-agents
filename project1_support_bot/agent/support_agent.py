@@ -24,7 +24,7 @@ from project1_support_bot.rag.retriever import HybridRetriever
 from project1_support_bot.tools.order_tool import lookup_order, search_products
 from project1_support_bot.agent.memory import ConversationMemory
 
-MODEL = os.getenv("DEFAULT_MODEL") or "claude-sonnet-4-6"
+MODEL = os.getenv("DEFAULT_MODEL") or None  # None: provider default
 MAX_TOKENS = 1024
 MAX_TOOL_ROUNDS = 6  # hard cap on model<->tool iterations per user turn
 _LIMIT_MSG = "（工具呼叫次數過多，已中止。請改述問題或轉接真人客服。）"
@@ -136,11 +136,17 @@ TOOLS_OPENAI = [
 
 
 class SupportAgent:
-    def __init__(self, model: str | None = None, provider: str | None = None) -> None:
-        self._model = model or MODEL
-        self._provider = provider
-        self._retriever = HybridRetriever()
+    def __init__(
+        self, model: str | None = None, provider: str | None = None, retriever: HybridRetriever | None = None
+    ) -> None:
+        self._retriever = retriever or HybridRetriever()
         self._memory = ConversationMemory()
+        self.use_model(model or MODEL, provider)
+
+    def use_model(self, model: str | None, provider: str | None) -> None:
+        """Switch model without losing the conversation."""
+        self._model = model
+        self._provider = self._memory.provider = provider
 
     # ------------------------------------------------------------------
     # Tool execution
@@ -341,23 +347,29 @@ class SupportAgent:
         accumulated_text: list[str] = []
         provider = infer_provider(model_name=self._model, provider=self._provider)
 
-        if provider == "anthropic":
-            yield from self._anthropic_stream_loop(system, messages, accumulated_text)
+        answered = False
+        try:
+            if provider == "anthropic":
+                yield from self._anthropic_stream_loop(system, messages, accumulated_text)
 
-        elif provider in ("openai", "new-api", "gemini"):
-            yield from self._oai_tool_loop(system, messages, accumulated_text)
+            elif provider in ("openai", "new-api", "gemini"):
+                yield from self._oai_tool_loop(system, messages, accumulated_text)
 
-        else:
-            # Plain-text fallback for unknown providers (no tool calling)
-            text = generate_text(
-                system=system,
-                messages=messages,
-                model=self._model,
-                provider=self._provider,
-                max_tokens=MAX_TOKENS,
-            )
-            accumulated_text.append(text)
-            yield text
+            else:
+                # Plain-text fallback for unknown providers (no tool calling)
+                text = generate_text(
+                    system=system,
+                    messages=messages,
+                    model=self._model,
+                    provider=self._provider,
+                    max_tokens=MAX_TOKENS,
+                )
+                accumulated_text.append(text)
+                yield text
+            answered = True
+        finally:
+            if not answered:  # error or interrupted stream: drop the unanswered question
+                self._memory.messages.pop()
 
         self._memory.add_assistant("".join(accumulated_text))
 

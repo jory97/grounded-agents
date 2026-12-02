@@ -1,9 +1,9 @@
 import json
 import os
 
-from llm_provider import generate_text, resolve_model
+from llm_provider import fast_model, generate_text, resolve_model
 
-_MODEL = os.getenv("CRITIC_MODEL") or os.getenv("SUMMARIZE_MODEL") or "claude-haiku-4-5-20251001"
+_MODEL = os.getenv("CRITIC_MODEL") or fast_model()
 
 
 def critique_report(

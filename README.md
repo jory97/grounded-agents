@@ -123,7 +123,7 @@ python -m project1_support_bot.rag.ingest   # build the vector store (first run 
 
 ```bash
 streamlit run project1_support_bot/main.py     # P1, http://localhost:8501
-python -m project4_deep_research.main          # P4, enter a topic at the prompt
+python -m project4_deep_research.main          # P4, prompts for a topic (or pass it as an argument); saves to reports/
 ```
 
 ### Test and evaluate
@@ -142,10 +142,10 @@ Set in `.env` (see `.env.example`):
 | Variable | Description | Default |
 |---|---|---|
 | `DEFAULT_PROVIDER` | `anthropic` / `openai` / `gemini` / `new-api` | `anthropic` |
-| `DEFAULT_MODEL` | Model for the selected provider | `claude-sonnet-4-6` |
-| `SUMMARIZE_MODEL` | Fast model for memory summaries and source distillation | `claude-haiku-4-5-20251001` |
+| `DEFAULT_MODEL` | Model for the selected provider | provider default (`claude-sonnet-4-6`, `gpt-4.1-mini`, `gemini-2.0-flash`) |
+| `SUMMARIZE_MODEL` | Fast model for memory summaries and source distillation | provider's fast model (Haiku on Anthropic) |
 | `CRITIC_MODEL` | Model for the P4 critic | `SUMMARIZE_MODEL` |
-| `PLANNER_MODEL` | Model for the P4 planner | haiku |
+| `PLANNER_MODEL` | Model for the P4 planner | provider's fast model |
 | `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` | Provider keys | none |
 | `NEW_API_BASE_URL`, `NEW_API_KEY` | Self-hosted OpenAI-compatible gateway ([new-api](https://github.com/QuantumNous/new-api)) | `http://localhost:3000/v1` |
 | `ANYSEARCH_API_KEY` | Optional search key for P4; DuckDuckGo is the fallback | anonymous |

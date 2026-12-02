@@ -1,11 +1,11 @@
-import os
+import logging
+
 from dotenv import load_dotenv
 
-from llm_provider import generate_text, resolve_model
+from llm_provider import fast_model, generate_text
 
 load_dotenv()
 
-_SUMMARIZE_MODEL = os.getenv("SUMMARIZE_MODEL") or "claude-haiku-4-5-20251001"
 _MAX_TURNS = 8  # keep latest N turns; summarize older ones
 
 
@@ -43,6 +43,7 @@ class ConversationMemory:
     def __init__(self, max_turns: int = _MAX_TURNS) -> None:
         self.messages: list[dict] = []
         self.summary: str = ""
+        self.provider: str | None = None  # follows the agent's provider
         self._max_turns = max_turns
 
     # ------------------------------------------------------------------
@@ -76,7 +77,6 @@ class ConversationMemory:
 
         # Summarize the oldest 8 messages (4 turns)
         to_summarize = self.messages[:8]
-        self.messages = self.messages[8:]
 
         dialogue = "\n".join(
             f"{m['role'].upper()}: {_content_to_text(m['content'])}"
@@ -87,11 +87,17 @@ class ConversationMemory:
             "Focus on the customer's main issue and any resolution reached:\n\n"
             + dialogue
         )
-        new_summary = generate_text(
-            prompt=prompt,
-            model=resolve_model(_SUMMARIZE_MODEL),
-            max_tokens=256,
-        ).strip()
+        try:
+            new_summary = generate_text(
+                prompt=prompt,
+                model=fast_model(self.provider),
+                provider=self.provider,
+                max_tokens=256,
+            ).strip()
+        except Exception:  # the customer already has the answer; keep the history and retry next turn
+            logging.exception("conversation summary failed")
+            return
+        self.messages = self.messages[8:]
         self.summary = (
             f"{self.summary}\n{new_summary}".strip() if self.summary else new_summary
         )

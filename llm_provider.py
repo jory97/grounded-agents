@@ -78,13 +78,33 @@ def resolve_model(model: Optional[str] = None, provider: Optional[str] = None) -
         return env_model
 
     provider_name = infer_provider(provider=provider)
-    defaults = {
-        "anthropic": "claude-sonnet-4-6",
-        "openai": "gpt-4.1-mini",
-        "gemini": "gemini-2.0-flash",
-        "new-api": "gpt-4.1-mini",
-    }
-    return defaults.get(provider_name, defaults["anthropic"])
+    return _DEFAULT_MODELS.get(provider_name, _DEFAULT_MODELS["anthropic"])
+
+
+_DEFAULT_MODELS = {
+    "anthropic": "claude-sonnet-4-6",
+    "openai": "gpt-4.1-mini",
+    "gemini": "gemini-2.0-flash",
+    "new-api": "gpt-4.1-mini",
+}
+_FAST_MODELS = {**_DEFAULT_MODELS, "anthropic": "claude-haiku-4-5-20251001"}
+
+
+def _env_or_table(env_name: str, table: dict[str, str], provider: Optional[str]) -> str:
+    """The env override applies only to the configured provider: a Claude model name is useless on OpenAI."""
+    configured = infer_provider()
+    chosen = (provider or configured).strip().lower()
+    override = os.getenv(env_name) if chosen == configured else None
+    return override or table.get(chosen, table["anthropic"])
+
+
+def provider_default_model(provider: Optional[str] = None) -> str:
+    return _env_or_table("DEFAULT_MODEL", _DEFAULT_MODELS, provider)
+
+
+def fast_model(provider: Optional[str] = None) -> str:
+    """Cheap model for side tasks (summaries, planning, critique)."""
+    return _env_or_table("SUMMARIZE_MODEL", _FAST_MODELS, provider)
 
 
 def get_api_key(provider: Optional[str] = None) -> Optional[str]:

@@ -65,7 +65,11 @@ def run_research(
             }
             for future in as_completed(future_to_q):
                 q = future_to_q[future]
-                findings = future.result()
+                try:
+                    findings = future.result()
+                except Exception as exc:  # one bad question must not throw away the others
+                    log(f"  ✗ [{q[:60]}] failed: {type(exc).__name__}: {exc}")
+                    continue
 
                 # Deduplicate by URL globally across all rounds
                 new_findings = [f for f in findings if f["url"] not in seen_urls]
@@ -74,12 +78,25 @@ def run_research(
 
                 log(f"  ✓ [{q[:60]}] → {len(new_findings)} new source(s)")
 
+        if not all_findings:
+            return "No usable sources found. Try rewording the topic, or check your network and API settings.", []
+
         log(f"\n[Synthesizer] Building report from {len(all_findings)} total source(s)...")
-        report, sources = synthesize_report(topic, all_findings)
+        try:
+            report, sources = synthesize_report(topic, all_findings)
+        except Exception as exc:
+            if not report:
+                raise
+            log(f"[Synthesizer] failed ({type(exc).__name__}); keeping the previous draft.")
+            break
 
         if round_num < MAX_ROUNDS:
             log("\n[Critic] Reviewing report for gaps...")
-            gaps = critique_report(topic, report, sources)
+            try:
+                gaps = critique_report(topic, report, sources)
+            except Exception as exc:
+                log(f"[Critic] failed ({type(exc).__name__}); keeping the current report.")
+                break
             if not gaps:
                 log("[Critic] Report is complete. No significant gaps.")
                 break

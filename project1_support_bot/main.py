@@ -6,10 +6,30 @@ Run:
     streamlit run project1_support_bot/main.py
 """
 
-import os
+import logging
 
 import streamlit as st
+
+from llm_provider import infer_provider, provider_default_model
 from project1_support_bot.agent.support_agent import SupportAgent
+from project1_support_bot.rag.retriever import HybridRetriever
+
+PROVIDERS = ["anthropic", "openai", "gemini", "new-api"]
+TOOL_LABELS = {
+    "search_knowledge_base": "查詢知識庫",
+    "lookup_order": "查詢訂單",
+    "search_products": "搜尋商品",
+    "escalate_to_human": "轉接真人客服",
+}
+
+
+def friendly(stream):
+    """Show customers what is happening instead of internal tool names."""
+    for chunk in stream:
+        for name, label in TOOL_LABELS.items():
+            chunk = chunk.replace(f"使用工具：`{name}`", f"{label}中…")
+        yield chunk
+
 
 # ── Page config ──────────────────────────────────────────────────────────────
 st.set_page_config(
@@ -20,28 +40,37 @@ st.set_page_config(
 
 # ── Session state ─────────────────────────────────────────────────────────────
 if "chat_history" not in st.session_state:
-    st.session_state.chat_history: list[dict] = []
+    st.session_state.chat_history = []
 
 if "llm_provider" not in st.session_state:
-    st.session_state.llm_provider = os.getenv("DEFAULT_PROVIDER", "anthropic")
-
-if "llm_model" not in st.session_state:
-    st.session_state.llm_model = os.getenv("DEFAULT_MODEL", "claude-sonnet-4-6")
-
-
-@st.cache_resource
-def get_agent(provider: str, model: str) -> SupportAgent:
-    return SupportAgent(model=model, provider=provider)
+    configured = infer_provider()
+    st.session_state.llm_provider = configured if configured in PROVIDERS else PROVIDERS[0]
+    st.session_state.llm_model = provider_default_model(st.session_state.llm_provider)
 
 
-agent = get_agent(st.session_state.llm_provider, st.session_state.llm_model)
+@st.cache_resource(show_spinner="載入知識庫中…")
+def get_retriever() -> HybridRetriever:
+    return HybridRetriever()  # read-only, safe to share between visitors
+
+
+# One agent per browser session: it holds the conversation memory.
+if "agent" not in st.session_state:
+    try:
+        st.session_state.agent = SupportAgent(retriever=get_retriever())
+    except Exception as exc:
+        logging.exception("startup failed")
+        st.error(f"客服系統啟動失敗：{exc}")
+        st.stop()
+
+agent = st.session_state.agent
+
+
+def reset_model() -> None:
+    st.session_state.llm_model = provider_default_model(st.session_state.llm_provider)
+
 
 # ── Sidebar ───────────────────────────────────────────────────────────────────
 with st.sidebar:
-    st.image(
-        "https://via.placeholder.com/200x60/0066CC/FFFFFF?text=TechMart",
-        use_column_width=True,
-    )
     st.markdown("### 快速測試問題")
     quick_questions = [
         "你們的退換貨政策是什麼？",
@@ -54,25 +83,12 @@ with st.sidebar:
     for q in quick_questions:
         if st.button(q, use_container_width=True):
             st.session_state["_quick_input"] = q
+    st.caption("示範訂單：ORD-001，手機末四碼 1234")
 
     st.divider()
-    provider_options = ["anthropic", "openai", "gemini"]
-    selected_provider = st.selectbox(
-        "LLM Provider",
-        provider_options,
-        index=provider_options.index(st.session_state.llm_provider) if st.session_state.llm_provider in provider_options else 0,
-        key="llm_provider",
-    )
-    selected_model = st.text_input(
-        "Model",
-        value=st.session_state.llm_model,
-        key="llm_model",
-        help="例如: claude-sonnet-4-6、gpt-4.1-mini、gemini-2.0-flash",
-    )
-    if selected_provider != st.session_state.llm_provider or selected_model != st.session_state.llm_model:
-        st.session_state.llm_provider = selected_provider
-        st.session_state.llm_model = selected_model
-        st.rerun()
+    st.selectbox("LLM Provider", PROVIDERS, key="llm_provider", on_change=reset_model)
+    st.text_input("Model", key="llm_model", help="例如: claude-sonnet-4-6、gpt-4.1-mini、gemini-2.0-flash")
+    agent.use_model(st.session_state.llm_model.strip() or None, st.session_state.llm_provider)
 
     st.divider()
     if st.button("🗑️ 清除對話記錄", use_container_width=True):
@@ -122,8 +138,13 @@ if user_input:
 
     # Stream assistant response
     with st.chat_message("assistant"):
-        response_text = st.write_stream(agent.chat_stream(user_input))
-
-    st.session_state.chat_history.append(
-        {"role": "assistant", "content": response_text}
-    )
+        try:
+            response_text = st.write_stream(friendly(agent.chat_stream(user_input)))
+        except Exception as exc:
+            logging.exception("chat failed")
+            st.error(
+                "抱歉，目前無法回覆，請稍後再試，或撥打客服專線 0800-123-456。"
+                f"（{type(exc).__name__}；若持續發生，請檢查側欄的 Provider、Model 與 API key）"
+            )
+        else:
+            st.session_state.chat_history.append({"role": "assistant", "content": response_text})
