@@ -4,6 +4,10 @@
 
 Two AI agents that show two different agentic patterns, built provider-agnostic (Anthropic, OpenAI, Gemini, or a self-hosted OpenAI-compatible gateway).
 
+![P1 demo: policy question, order lookup that first asks for the phone last 4, product recommendation](docs/demo.gif)
+
+*P1 demo (gpt-4.1-mini): a policy answer from the knowledge base, an order lookup that asks for the phone last 4 before returning anything, and a budget-aware product recommendation. All data is mock.*
+
 | | Project | Pattern | What to look at |
 |---|---|---|---|
 | **P1** | E-commerce customer support bot (Traditional Chinese + English) | RAG + tool use + conversation memory | Hybrid retrieval, measured retrieval quality, safe tool design |
