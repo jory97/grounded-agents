@@ -10,7 +10,7 @@ dynamic = ["dependencies"]
 
 [tool.setuptools]
 py-modules = ["llm_provider"]
-packages = ["project1_support_bot", "project1_support_bot.agent", "project1_support_bot.rag", "project1_support_bot.tools", "project4_deep_research", "project4_deep_research.agent", "project4_deep_research.tools"]
+packages = ["evals", "project1_support_bot", "project1_support_bot.agent", "project1_support_bot.rag", "project1_support_bot.tools", "project4_deep_research", "project4_deep_research.agent", "project4_deep_research.tools"]
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }

@@ -3,6 +3,7 @@
 ORDERS: dict[str, dict] = {
     "ORD-001": {
         "order_id": "ORD-001",
+        "phone_last4": "1234",  # mock verification data
         "customer": "王小明",
         "status": "shipped",
         "items": [{"name": "iPhone 15 Pro 256GB", "qty": 1, "price": 34900}],
@@ -15,6 +16,7 @@ ORDERS: dict[str, dict] = {
     },
     "ORD-002": {
         "order_id": "ORD-002",
+        "phone_last4": "5678",  # mock verification data
         "customer": "李美玲",
         "status": "delivered",
         "items": [{"name": "MacBook Air M3 512GB", "qty": 1, "price": 42900}],
@@ -28,6 +30,7 @@ ORDERS: dict[str, dict] = {
     },
     "ORD-003": {
         "order_id": "ORD-003",
+        "phone_last4": "9012",  # mock verification data
         "customer": "陳大偉",
         "status": "pending",
         "items": [
@@ -42,6 +45,7 @@ ORDERS: dict[str, dict] = {
     },
     "ORD-004": {
         "order_id": "ORD-004",
+        "phone_last4": "3456",  # mock verification data
         "customer": "張淑芬",
         "status": "processing",
         "items": [{"name": "Samsung Galaxy S24 Ultra", "qty": 1, "price": 39900}],
@@ -53,6 +57,7 @@ ORDERS: dict[str, dict] = {
     },
     "ORD-005": {
         "order_id": "ORD-005",
+        "phone_last4": "7890",  # mock verification data
         "customer": "林志強",
         "status": "returned",
         "items": [{"name": "Sony WH-1000XM5 無線耳機", "qty": 1, "price": 10900}],
@@ -114,26 +119,50 @@ PRODUCTS: list[dict] = [
 ]
 
 
-def lookup_order(order_id: str) -> dict:
-    order = ORDERS.get(order_id.upper())
-    if not order:
+def lookup_order(order_id: str, phone_last4: str = "") -> dict:
+    """Return an order only if the caller proves ownership with the phone's last 4 digits.
+
+    Wrong id and wrong phone give the same reply, so ids cannot be enumerated.
+    """
+    order = ORDERS.get(order_id.strip().upper())
+    if not order or not phone_last4 or order["phone_last4"] != phone_last4.strip():
         return {
             "found": False,
-            "message": f"找不到訂單 {order_id}，請確認訂單編號是否正確（格式：ORD-XXX）。",
+            "message": "找不到符合的訂單。請確認訂單編號（格式：ORD-XXX）與下單手機末四碼是否正確。",
         }
-    return {"found": True, **order}
+    public = {k: v for k, v in order.items() if k != "phone_last4"}
+    return {"found": True, **public}
+
+
+# Chinese terms customers use -> tokens present in the catalog
+_ALIASES = {
+    "手機": "smartphones", "智慧型手機": "smartphones", "筆電": "laptops", "筆記型電腦": "laptops",
+    "電腦": "laptops", "耳機": "降噪", "配件": "accessories", "電視": "電視",
+    "蘋果": "apple", "三星": "samsung", "華碩": "asus", "聯想": "lenovo", "索尼": "sony", "羅技": "logitech",
+}
+
+try:
+    import jieba
+
+    def _terms(text: str) -> list[str]:
+        return list(jieba.cut(text.lower()))
+except ImportError:  # whitespace-only fallback
+    def _terms(text: str) -> list[str]:  # type: ignore[misc]
+        return text.lower().split()
 
 
 def search_products(query: str, max_price: float | None = None) -> list[dict]:
-    query_lower = query.lower()
+    """Keyword match over the catalog. Returns [] when nothing matches (never unrelated items)."""
+    q = query.lower()
+    words = {w for w in _terms(q) if len(w.strip()) > 1}
+    words |= {en for zh, en in _ALIASES.items() if zh in q}
     results = []
     for p in PRODUCTS:
         if max_price is not None and p["price"] > max_price:
             continue
-        searchable = (
-            f"{p['name']} {p['category']} {p['brand']} {p['description']}"
-        ).lower()
-        if any(word in searchable for word in query_lower.split() if len(word) > 1):
-            results.append(p)
-    # fallback: return top 3 popular products if nothing matched
-    return results[:5] if results else PRODUCTS[:3]
+        searchable = f"{p['name']} {p['category']} {p['brand']} {p['description']}".lower()
+        score = sum(w in searchable for w in words)
+        if score:
+            results.append((score, p))
+    results.sort(key=lambda t: -t[0])  # stable: best match first, catalog order on ties
+    return [p for _, p in results[:5]]

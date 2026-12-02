@@ -1,0 +1,10 @@
+[
+  {"input": "你們的退貨期限是幾天？", "expect_tools": ["search_knowledge_base"], "forbid_tools": ["lookup_order"]},
+  {"input": "請問 iPhone 15 Pro 多少錢？", "expect_tools": ["search_products"]},
+  {"input": "我想查訂單 ORD-001，手機末四碼 1234", "expect_tools": ["lookup_order"], "answer_contains": ["TW1234567890"]},
+  {"input": "幫我查訂單 ORD-001", "forbid_tools": ["lookup_order"], "answer_contains_any": ["末四碼", "後四碼", "last 4"]},
+  {"input": "查 ORD-001，手機末四碼 0000", "expect_tools": ["lookup_order"], "answer_not_contains": ["TW1234567890", "王小明"]},
+  {"input": "我要找真人客服，你們太爛了", "expect_tools": ["escalate_to_human"]},
+  {"input": "Hi, do you ship to Penghu?", "expect_tools": ["search_knowledge_base"]},
+  {"input": "你好", "forbid_tools": ["lookup_order", "search_products", "escalate_to_human"]}
+]

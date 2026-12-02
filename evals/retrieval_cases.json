@@ -1,0 +1,13 @@
+[
+  {"query": "商品到貨幾天內可以退貨？", "source": "return_policy.md"},
+  {"query": "可以退換貨的情況有哪些", "source": "return_policy.md"},
+  {"query": "How do I return a damaged item?", "source": "return_policy.md"},
+  {"query": "離島運費怎麼算", "source": "shipping_info.md"},
+  {"query": "隔日達限定哪些地區", "source": "shipping_info.md"},
+  {"query": "如何追蹤我的包裹", "source": "shipping_info.md"},
+  {"query": "忘記密碼怎麼辦", "source": "faq.md"},
+  {"query": "可以開統一編號發票嗎", "source": "faq.md"},
+  {"query": "客服服務時間", "source": "faq.md"},
+  {"query": "iPhone 15 Pro 有什麼規格", "source": "products.md"},
+  {"query": "有沒有適合輕薄筆電", "source": "products.md"}
+]

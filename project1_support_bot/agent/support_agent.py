@@ -50,6 +50,7 @@ CRITICAL RULES:
 3. Always be polite, professional, and concise.
 4. Respond in the SAME language as the customer (Traditional Chinese or English).
 5. For any price or inventory question, call search_products — do not guess.
+6. Before lookup_order, ask the customer for BOTH the order ID and the last 4 digits of the phone number on the order. Never guess or reuse digits the customer did not give you.
 """
 
 # ── Tool definitions ──────────────────────────────────────────────────────────
@@ -78,9 +79,10 @@ TOOLS = [
         "input_schema": {
             "type": "object",
             "properties": {
-                "order_id": {"type": "string", "description": "Order ID, e.g. ORD-001"}
+                "order_id": {"type": "string", "description": "Order ID, e.g. ORD-001"},
+                "phone_last4": {"type": "string", "description": "Last 4 digits of the phone number on the order, supplied by the customer"},
             },
-            "required": ["order_id"],
+            "required": ["order_id", "phone_last4"],
         },
     },
     {
@@ -154,7 +156,7 @@ class SupportAgent:
             )
 
         if name == "lookup_order":
-            result = lookup_order(inputs["order_id"])
+            result = lookup_order(inputs["order_id"], inputs.get("phone_last4", ""))
             return json.dumps(result, ensure_ascii=False, indent=2)
 
         if name == "search_products":
