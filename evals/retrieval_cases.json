@@ -1,13 +1,86 @@
 [
-  {"query": "商品到貨幾天內可以退貨？", "source": "return_policy.md"},
-  {"query": "可以退換貨的情況有哪些", "source": "return_policy.md"},
-  {"query": "How do I return a damaged item?", "source": "return_policy.md"},
-  {"query": "離島運費怎麼算", "source": "shipping_info.md"},
-  {"query": "隔日達限定哪些地區", "source": "shipping_info.md"},
-  {"query": "如何追蹤我的包裹", "source": "shipping_info.md"},
-  {"query": "忘記密碼怎麼辦", "source": "faq.md"},
-  {"query": "可以開統一編號發票嗎", "source": "faq.md"},
-  {"query": "客服服務時間", "source": "faq.md"},
-  {"query": "iPhone 15 Pro 有什麼規格", "source": "products.md"},
-  {"query": "有沒有適合輕薄筆電", "source": "products.md"}
+ {
+  "query": "商品到貨幾天內可以退貨？",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "可以退換貨的情況有哪些",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "How do I return a damaged item?",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "離島運費怎麼算",
+  "source": "shipping_info.md"
+ },
+ {
+  "query": "隔日達限定哪些地區",
+  "source": "shipping_info.md"
+ },
+ {
+  "query": "如何追蹤我的包裹",
+  "source": "shipping_info.md"
+ },
+ {
+  "query": "忘記密碼怎麼辦",
+  "source": "faq.md"
+ },
+ {
+  "query": "可以開統一編號發票嗎",
+  "source": "faq.md"
+ },
+ {
+  "query": "客服服務時間",
+  "source": "faq.md"
+ },
+ {
+  "query": "iPhone 15 Pro 有什麼規格",
+  "source": "products.md"
+ },
+ {
+  "query": "有沒有適合輕薄筆電",
+  "source": "products.md"
+ },
+ {
+  "query": "退貨運費誰負擔？",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "Who pays for return shipping?",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "收到的箱子壞了怎麼辦",
+  "source": "return_policy.md"
+ },
+ {
+  "query": "信用卡可以分期嗎",
+  "source": "faq.md"
+ },
+ {
+  "query": "What payment methods do you accept?",
+  "source": "faq.md"
+ },
+ {
+  "query": "優惠券怎麼用",
+  "source": "faq.md"
+ },
+ {
+  "query": "發票什麼時候開",
+  "source": "faq.md"
+ },
+ {
+  "query": "Can I pay cash on delivery?",
+  "source": "shipping_info.md"
+ },
+ {
+  "query": "貨到付款要準備什麼",
+  "source": "shipping_info.md"
+ },
+ {
+  "query": "What laptops do you sell?",
+  "source": "products.md"
+ }
 ]

@@ -41,3 +41,13 @@ class EvalHarness(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Chunking(unittest.TestCase):
+    def test_chunks_carry_heading_breadcrumb(self):
+        from project1_support_bot.rag.ingest import chunk_markdown
+
+        chunks = chunk_markdown("# 政策\n\n## 退貨\n\n七天內可退。\n\n## 運送\n\n三天到貨。")
+        self.assertEqual(len(chunks), 2)
+        self.assertTrue(chunks[0].startswith("政策 > 退貨\n"))
+        self.assertIn("三天到貨", chunks[1])

@@ -5,7 +5,7 @@ Usage:  python -m project1_support_bot.rag.ingest
 """
 
 from pathlib import Path
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_text_splitters import MarkdownHeaderTextSplitter, RecursiveCharacterTextSplitter
 from sentence_transformers import SentenceTransformer
 import chromadb
 
@@ -24,15 +24,34 @@ def load_documents() -> list[dict]:
     return docs
 
 
+_HEADERS = [("#", "h1"), ("##", "h2"), ("###", "h3")]
+
+
+def chunk_markdown(text: str, max_chars: int = 512) -> list[str]:
+    """Split by markdown headings; prefix each chunk with its heading path (e.g. "退換貨政策 > 退換貨流程").
+
+    The breadcrumb gives every chunk its topic, which helps both BM25 and embeddings
+    (a chunk cut from the middle of a section otherwise loses what it is about).
+    Over-long sections are sub-split by size, keeping the same breadcrumb.
+    """
+    sections = MarkdownHeaderTextSplitter(_HEADERS, strip_headers=True).split_text(text)
+    sub = RecursiveCharacterTextSplitter(chunk_size=max_chars, chunk_overlap=64)
+    chunks: list[str] = []
+    for sec in sections:
+        crumb = " > ".join(sec.metadata[k] for _, k in _HEADERS if k in sec.metadata)
+        for piece in sub.split_text(sec.page_content):
+            chunks.append(f"{crumb}\n{piece}" if crumb else piece)
+    return chunks
+
+
 def ingest() -> None:
     print("Loading documents...")
     docs = load_documents()
 
     print("Chunking...")
-    splitter = RecursiveCharacterTextSplitter(chunk_size=512, chunk_overlap=64)
     all_chunks, all_metadatas, all_ids = [], [], []
     for doc in docs:
-        chunks = splitter.split_text(doc["content"])
+        chunks = chunk_markdown(doc["content"])
         for i, chunk in enumerate(chunks):
             all_chunks.append(chunk)
             all_metadatas.append({"source": doc["source"]})
