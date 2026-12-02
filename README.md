@@ -22,7 +22,13 @@ Retrieval quality of P1, measured with `python -m evals.run_retrieval_eval` (21 
 
 Honest caveats: the 21 questions were written by the author, matching is file-level (not chunk-level), and hit@3 is now saturated, so MRR is the number to watch. The 4 questions still not ranked first are all English questions against Chinese documents (cross-lingual gap).
 
-An end-to-end agent eval (tool choice, no data leak on a wrong phone number, no tool call for small talk) is included in `evals/run_agent_eval.py`. It calls a real LLM, so it is not part of CI and no results are published here.
+End-to-end agent eval (`python -m evals.run_agent_eval`, 8 cases): correct tool choice for policy, price and escalation questions; asks for the phone last 4 instead of guessing; leaks nothing on a wrong phone number; no tool call for small talk.
+
+| Model | Result |
+|---|---|
+| `gpt-4.1-mini` (OpenAI) | **8 / 8** |
+
+One run, one model, temperature left at the provider default, and the cases are few, so treat it as a regression guard rather than a benchmark. It calls a real LLM, so it is not part of CI.
 
 ---
 
@@ -78,7 +84,7 @@ Topic ─► Planner ─► sub-questions ─► Researcher × N (parallel: sear
 
 - Orders and products are mock data (`tools/order_tool.py`); the phone check is demo-grade, not real authentication.
 - The scraper validates the original URL only, not redirect targets.
-- No published end-to-end agent or P4 report-quality results yet.
+- The agent eval has been run on one model only, and P4 report quality has no eval yet.
 - Product search is keyword and alias based, not semantic.
 
 ---
