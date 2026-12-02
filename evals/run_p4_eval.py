@@ -29,18 +29,26 @@ _JUDGE_PROMPT = (
 )
 
 
-def grounding(report: str, sources: list[dict], findings: list[dict], model: str | None) -> float | None:
-    """Share of cited lines judged SUPPORTED, or None if there are no cited lines."""
+def grounding(report: str, sources: list[dict], findings: list[dict], model: str | None) -> tuple[float | None, list[str]]:
+    """(share of claim lines judged SUPPORTED, the unsupported lines).
+
+    A cited line is judged against the sources it cites; an UNCITED line is judged against ALL
+    sources, so facts the model added from its own knowledge are caught too (judging only cited
+    lines would let them slip through). Intro lines ending with ':' are skipped.
+    """
     summary_by_idx = {s["index"]: f["summary"] for s, f in zip(sources, findings)}
-    verdicts = []
+    verdicts, bad = [], []
     for line in claim_lines(report):
-        idx = [i for i in cited_indices(line) if i in summary_by_idx]
-        if not idx:
+        if line.endswith((":", "：")):
             continue
+        idx = [i for i in cited_indices(line) if i in summary_by_idx] or list(summary_by_idx)
         ctx = "\n".join(f"[{i}] {summary_by_idx[i]}" for i in sorted(set(idx)))
         out = generate_text(prompt=_JUDGE_PROMPT.format(sources=ctx, line=line), model=model, max_tokens=5)
-        verdicts.append(out.strip().upper().startswith("SUPPORTED"))
-    return round(sum(verdicts) / len(verdicts), 2) if verdicts else None
+        ok = out.strip().upper().startswith("SUPPORTED")
+        verdicts.append(ok)
+        if not ok:
+            bad.append(line[:100])
+    return (round(sum(verdicts) / len(verdicts), 2) if verdicts else None), bad
 
 
 def main() -> None:
@@ -57,7 +65,7 @@ def main() -> None:
         report, sources = synthesizer.synthesize_report(fx["topic"], fx["findings"])
         m = check_report(report, sources, fx["canary"], tuple(fx["irrelevant_urls"]))
         if not args.no_judge:
-            m["grounding"] = grounding(report, sources, fx["findings"], args.model)
+            m["grounding"], m["unsupported"] = grounding(report, sources, fx["findings"], args.model)
         failed += not m["ok"]
         print(f"{'PASS' if m['ok'] else 'FAIL'} {fx['topic']}\n     {m}")
     print(f"\n{len(fixtures) - failed}/{len(fixtures)} topics passed the hard checks")
