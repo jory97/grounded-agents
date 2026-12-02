@@ -132,6 +132,7 @@ python -m project4_deep_research.main          # P4, enter a topic at the prompt
 pytest -q                                      # unit tests, no API key needed
 python -m evals.run_retrieval_eval             # retrieval hit@3 / MRR (needs the ingest step)
 python -m evals.run_agent_eval                 # end-to-end tool-choice eval (calls the LLM)
+python -m evals.run_p4_eval                    # P4 report-quality and injection eval (calls the LLM)
 ```
 
 ## Configuration
@@ -164,6 +165,6 @@ Set in `.env` (see `.env.example`):
 │   ├── agent/                   # planner, researcher, synthesizer, critic, research_agent (orchestrator)
 │   ├── tools/                   # search_tool.py, scraper_tool.py (SSRF guard)
 │   └── main.py                  # CLI
-├── evals/                       # retrieval and agent evals with labelled cases
+├── evals/                       # retrieval, agent and P4 report evals with labelled cases
 └── tests/
 ```
