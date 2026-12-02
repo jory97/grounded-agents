@@ -1,6 +1,6 @@
-# Mai Agent
+# Grounded Agents
 
-[![CI](https://github.com/jory97/MaiAgent/actions/workflows/ci.yml/badge.svg)](https://github.com/jory97/MaiAgent/actions/workflows/ci.yml)
+[![CI](https://github.com/jory97/grounded-agents/actions/workflows/ci.yml/badge.svg)](https://github.com/jory97/grounded-agents/actions/workflows/ci.yml)
 
 Two AI agents that show two different agentic patterns, built provider-agnostic (Anthropic, OpenAI, Gemini, or a self-hosted OpenAI-compatible gateway).
 
@@ -112,8 +112,8 @@ Topic ─► Planner ─► sub-questions ─► Researcher × N (parallel: sear
 Python 3.11+ and at least one LLM API key.
 
 ```bash
-git clone https://github.com/jory97/MaiAgent
-cd MaiAgent
+git clone https://github.com/jory97/grounded-agents
+cd grounded-agents
 pip install -e .
 cp .env.example .env        # fill in your keys
 python -m project1_support_bot.rag.ingest   # build the vector store (first run downloads the ~90 MB embedding model)
